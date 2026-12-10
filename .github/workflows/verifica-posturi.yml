@@ -1,0 +1,43 @@
+name: Verifica posturi Sibiu
+
+on:
+  schedule:
+    # 06:00 UTC = 08:00 ora Romaniei iarna (09:00 vara). GitHub poate intarzia cateva minute.
+    - cron: "0 6 * * *"
+  workflow_dispatch: {}   # buton "Run workflow" pentru rulare manuala
+
+permissions:
+  contents: write   # ca sa poata salva posturi-vazute.json in repository
+
+concurrency:
+  group: verifica-posturi
+  cancel-in-progress: false
+
+jobs:
+  verifica:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verifica posturile
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python verifica_posturi.py
+
+      - name: Salveaza lista de posturi vazute
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add posturi-vazute.json
+          if git diff --cached --quiet; then
+            echo "Nicio schimbare."
+          else
+            git commit -m "Actualizare posturi vazute $(date -u +%Y-%m-%d)"
+            git push
+          fi
