@@ -1,4 +1,4 @@
-name: Verifica posturi Sibiu
+name: Verifica posturi noi
 
 on:
   schedule:
@@ -26,6 +26,9 @@ jobs:
 
       - name: Verifica posturile
         env:
+          # Se seteaza din Settings -> Secrets and variables -> Actions -> Variables
+          JUDET: ${{ vars.JUDET || 'sibiu' }}
+          ORAS: ${{ vars.ORAS }}
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: python verifica_posturi.py
@@ -34,7 +37,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add posturi-vazute.json
+          git add -A -- 'posturi-vazute*.json'
           if git diff --cached --quiet; then
             echo "Nicio schimbare."
           else

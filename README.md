@@ -1,64 +1,101 @@
-# Monitorizare posturi Sibiu → Telegram
+# gov-BOT: posturi noi de pe posturi.gov.ro pe Telegram
 
-Verifică zilnic https://posturi.gov.ro/judet/sibiu/ și trimite mesaj pe Telegram când apar posturi noi.
-Rulează gratuit pe GitHub Actions, la 08:00 ora României (09:00 vara). GitHub poate întârzia rularea cu câteva minute.
+Verifică zilnic [posturi.gov.ro](https://posturi.gov.ro) pentru **județul tău** (opțional doar anumite **orașe**)
+și îți trimite mesaj pe Telegram când apar posturi noi, cu link direct spre fiecare anunț.
+
+Rulează gratuit pe GitHub Actions, la 08:00 ora României (09:00 vara). Calculatorul tău poate fi închis.
+Implicit urmărește **județul Sibiu**.
 
 Fișiere:
-- `verifica_posturi.py`: scriptul care face verificarea
+- `verifica_posturi.py`: scriptul care face verificarea (doar Python standard, fără pachete)
 - `.github/workflows/verifica-posturi.yml`: programarea zilnică
-- `posturi-vazute.json`: se creează automat la prima rulare (lista posturilor deja văzute)
+- `posturi-vazute-<judet>.json`: se creează automat (lista posturilor deja văzute)
 
 ---
 
-## Pasul 1: Creează botul Telegram (5 min)
+## Vrei să-l folosești și tu?
+
+Ai nevoie de un cont GitHub (gratuit) și de Telegram. Durează ~10 minute.
+
+### Pasul 1: Copiază repository-ul
+
+Sus pe pagina repository-ului: **Fork → Create fork**.
+Apoi în fork-ul tău: tab-ul **Actions** → **I understand my workflows, go ahead and enable them**.
+GitHub nu pornește automat workflow-urile programate într-un fork, deci pasul ăsta e obligatoriu.
+
+### Pasul 2: Creează botul Telegram
 
 1. În Telegram, caută **@BotFather** (are bifă albastră) și scrie-i `/newbot`.
-2. Dă-i un nume (ex. `Posturi Sibiu`) și un username care se termină în `bot` (ex. `posturi_sibiu_ana_bot`).
-3. BotFather îți dă un **token**, de forma `123456789:AAH...`. Păstrează-l secret.
-4. Caută botul tău după username, deschide conversația și apasă **Start** (sau scrie orice mesaj).
-5. Află **chat id**-ul tău: deschide în browser adresa de mai jos, cu token-ul tău în loc de `<TOKEN>`:
-   `https://api.telegram.org/bot<TOKEN>/getUpdates`
-   Caută în text `"chat":{"id":` și notează numărul de după (ex. `987654321`).
-   Dacă vezi doar `"result":[]`, mai trimite un mesaj botului și reîncarcă pagina.
+2. Dă-i un nume (ex. `Posturi Cluj`) și un username care se termină în `bot`.
+3. BotFather îți dă un **token**, de forma `123456789:AAH...`. Nu-l pune nicăieri altundeva decât în GitHub, la pasul 3.
+4. Deschide conversația cu botul tău și apasă **Start**. Altfel botul nu are voie să-ți scrie.
+5. Află **id-ul tău**: caută **@userinfobot**, apasă **Start**, iar el îți răspunde cu `Id: 123456789`.
+   Atenție: e id-ul **tău**, nu al botului. Id-ul botului e prima parte din token și nu e bun aici.
 
-## Pasul 2: Creează repository-ul pe GitHub
+### Pasul 3: Pune token-ul și id-ul ca secrete
 
-1. Fă-ți cont pe https://github.com (gratuit), dacă nu ai deja.
-2. Click pe **+** (sus-dreapta) → **New repository**. Nume: `posturi-sibiu`. Poate fi **Private**. Apoi **Create repository**.
-3. Pe pagina repository-ului: **uploading an existing file** (sau **Add file → Upload files**). Trage `verifica_posturi.py` și `README.md`, apoi **Commit changes**.
-4. Workflow-ul trebuie pus în folderul `.github/workflows`. Cel mai sigur:
-   **Add file → Create new file**. La nume scrie exact `.github/workflows/verifica-posturi.yml`
-   (folderele se creează singure când scrii `/`). Copiază acolo conținutul fișierului `verifica-posturi.yml`, apoi **Commit changes**.
-
-## Pasul 3: Pune token-ul și chat id-ul ca secrete
-
-În repository: **Settings → Secrets and variables → Actions → New repository secret**. Adaugă două secrete:
+În fork-ul tău: **Settings → Secrets and variables → Actions → tab-ul Secrets → New repository secret**:
 
 | Name               | Secret                          |
 |--------------------|---------------------------------|
 | `TELEGRAM_TOKEN`   | token-ul de la BotFather        |
-| `TELEGRAM_CHAT_ID` | numărul de la pasul 1.5         |
+| `TELEGRAM_CHAT_ID` | id-ul tău de la @userinfobot    |
 
-Secretele nu sunt vizibile nimănui, nici în loguri.
+Secretele nu le vede nimeni, nici în loguri, nici într-un repository public.
 
-## Pasul 4: Prima rulare (test)
+### Pasul 4: Alege județul și orașele
 
-1. Tab-ul **Actions**. Dacă îți cere, apasă butonul verde de activare a workflow-urilor.
-2. Click pe **Verifica posturi Sibiu** → **Run workflow** → **Run workflow**.
-3. După ~30 de secunde ar trebui să primești pe Telegram:
-   *„✅ Monitorizarea posturilor din Sibiu a pornit…”*
-4. De acum rulează singur zilnic și îți scrie doar când apare ceva nou.
+Pe aceeași pagină: **tab-ul Variables → New repository variable**:
+
+| Name    | Value (exemple)               | Ce face                                                        |
+|---------|-------------------------------|----------------------------------------------------------------|
+| `JUDET` | `cluj`, `Brașov`, `bucuresti` | Județul urmărit. Dacă lipsește, se folosește **sibiu**.        |
+| `ORAS`  | `Cluj-Napoca` sau `Sibiu, Mediaș` | *Opțional.* Doar posturile din aceste orașe, separate prin virgulă. Fără ea primești tot județul. |
+
+Poți scrie cu sau fără diacritice și cu orice litere mari/mici (`Brașov` = `brasov` = `BRASOV`).
+
+Județe acceptate: alba, arad, arges, bacau, bihor, bistrita-nasaud, botosani, braila, brasov, bucuresti,
+buzau, calarasi, caras-severin, cluj, constanta, covasna, dambovita, dolj, galati, giurgiu, gorj,
+harghita, hunedoara, ialomita, iasi, ilfov, maramures, mehedinti, mures, neamt, olt, prahova, salaj,
+satu-mare, sibiu, suceava, teleorman, timis, tulcea, valcea, vaslui, vrancea.
+
+> Site-ul filtrează doar pe județ, așa că filtrul de oraș e aplicat de script pe posturile județului.
+> Unele anunțuri au trecut doar județul, fără oraș (ex. „Sibiu”). Ele trec de filtru doar dacă
+> ai pus în `ORAS` chiar numele reședinței (ex. `Sibiu`).
+
+### Pasul 5: Prima rulare (test)
+
+1. Tab-ul **Actions** → **Verifica posturi noi** → **Run workflow** → **Run workflow**.
+2. În ~1 minut primești pe Telegram: *„✅ Monitorizarea posturilor din … a pornit.”*
+3. De acum rulează singur zilnic și îți scrie doar când apare ceva nou.
+
+Dacă schimbi mai târziu `JUDET` sau `ORAS`, la următoarea rulare primești din nou mesajul ✅.
+Posturile existente pentru noua alegere se salvează ca referință, ca să nu primești zeci de mesaje deodată.
+
+---
 
 ## Dacă ceva nu merge
 
-- **Rularea e roșie (eșuată):** GitHub îți trimite și email. Click pe rulare → pasul roșu ca să vezi eroarea.
-  - `HTTP Error 403` / `timed out` la descărcarea paginii: site-ul blochează serverele GitHub (din SUA).
-    În cazul ăsta varianta cu scriptul pe calculator (Task Scheduler) e soluția.
-  - `KeyError: 'TELEGRAM_TOKEN'` sau `HTTP Error 401/400` de la Telegram: verifică numele și valorile secretelor.
-  - Eroare la pasul „Salveaza lista”: **Settings → Actions → General → Workflow permissions** → bifează **Read and write permissions**.
-  - `Niciun post gasit pe pagina`: site-ul și-a schimbat structura; scriptul trebuie actualizat.
-- **Altă oră:** schimbă linia `cron` din workflow. Ora e în UTC: `"0 5 * * *"` = 07:00 iarna.
-  Pentru de două ori pe zi: `"0 6,15 * * *"`.
-- GitHub oprește rularea programată dacă repository-ul nu are nicio activitate 60 de zile.
-  Workflow-ul salvează lista de posturi la fiecare post nou, deci rămâne activ cât timp apar posturi.
-  Dacă primești totuși email că a fost dezactivat, intră la **Actions** și reactivează-l.
+Când o rulare eșuează, GitHub îți trimite email. Click pe rulare → pasul roșu ca să vezi eroarea:
+
+- `Judet necunoscut`: verifică variabila `JUDET` în lista de mai sus.
+- `KeyError: 'TELEGRAM_TOKEN'`: lipsește un secret sau are alt nume.
+- `HTTP Error 401` de la Telegram: token greșit sau revocat. `HTTP Error 400`: id greșit sau n-ai apăsat Start la bot.
+- Eroare la pasul „Salveaza lista”: **Settings → Actions → General → Workflow permissions → Read and write permissions**.
+- `Niciun post gasit`: site-ul și-a schimbat structura și scriptul trebuie actualizat.
+- **Ai filtru de oraș și nu primești nimic:** verifică pe site cum e scris orașul pe anunțuri (ex. `CLUJ-NAPOCA`).
+
+**Altă oră:** schimbă linia `cron` din `.github/workflows/verifica-posturi.yml`. Ora e în UTC:
+`"0 5 * * *"` = 07:00 iarna; `"0 6,15 * * *"` = de două ori pe zi.
+
+**60 de zile fără activitate:** GitHub oprește rularea programată într-un repository public fără activitate 60 de zile.
+Workflow-ul salvează lista la fiecare post nou, deci rămâne activ cât timp apar posturi.
+Dacă primești totuși email că a fost dezactivat, intră la **Actions** și reactivează-l.
+
+## Rulare locală (opțional)
+
+```powershell
+$env:JUDET = "cluj"; $env:DRY_RUN = "1"; python verifica_posturi.py
+```
+
+Cu `DRY_RUN=1` mesajele doar se afișează, nu se trimit pe Telegram.

@@ -1,10 +1,14 @@
-"""Verifica posturile noi de pe posturi.gov.ro (judetul Sibiu) si trimite mesaj pe Telegram.
+"""Verifica posturile noi de pe posturi.gov.ro pentru un judet (si optional anumite orase)
+si trimite mesaj pe Telegram.
 
 Variabile de mediu:
+  JUDET             - judetul (ex. "sibiu", "Cluj", "Bistrița-Năsăud"). Implicit: sibiu
+  ORAS              - (optional) doar posturile din aceste orase, separate prin virgula
+                      (ex. "Sibiu, Mediaș"). Gol = tot judetul.
   TELEGRAM_TOKEN    - token-ul botului (de la @BotFather)
   TELEGRAM_CHAT_ID  - id-ul conversatiei tale cu botul
   DRY_RUN=1         - (optional) nu trimite nimic, doar afiseaza mesajele
-Posturile deja vazute se tin in posturi-vazute.json.
+Posturile deja vazute se tin in posturi-vazute-<judet>[-<orase>].json.
 """
 
 import html
@@ -12,14 +16,37 @@ import json
 import os
 import re
 import sys
+import unicodedata
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
-URL = "https://posturi.gov.ro/judet/sibiu/"
-STATE_FILE = Path(__file__).with_name("posturi-vazute.json")
+BASE = "https://posturi.gov.ro/judet/{}/"
+HERE = Path(__file__).parent
 MAX_SEEN = 2000
 UA = "Mozilla/5.0 (posturi-monitor)"
+
+JUDETE = {
+    "alba": "Alba", "arad": "Arad", "arges": "Argeș", "bacau": "Bacău", "bihor": "Bihor",
+    "bistrita-nasaud": "Bistrița-Năsăud", "botosani": "Botoșani", "braila": "Brăila",
+    "brasov": "Brașov", "bucuresti": "București", "buzau": "Buzău", "calarasi": "Călărași",
+    "caras-severin": "Caraș-Severin", "cluj": "Cluj", "constanta": "Constanța",
+    "covasna": "Covasna", "dambovita": "Dâmbovița", "dolj": "Dolj", "galati": "Galați",
+    "giurgiu": "Giurgiu", "gorj": "Gorj", "harghita": "Harghita", "hunedoara": "Hunedoara",
+    "ialomita": "Ialomița", "iasi": "Iași", "ilfov": "Ilfov", "maramures": "Maramureș",
+    "mehedinti": "Mehedinți", "mures": "Mureș", "neamt": "Neamț", "olt": "Olt",
+    "prahova": "Prahova", "salaj": "Sălaj", "satu-mare": "Satu Mare", "sibiu": "Sibiu",
+    "suceava": "Suceava", "teleorman": "Teleorman", "timis": "Timiș", "tulcea": "Tulcea",
+    "valcea": "Vâlcea", "vaslui": "Vaslui", "vrancea": "Vrancea",
+}
+
+
+def norm(s: str) -> str:
+    """'Bistrița Năsăud' -> 'bistrita-nasaud', 'MEDIAŞ' -> 'medias'."""
+    s = unicodedata.normalize("NFKD", s.strip().lower())
+    s = "".join(c for c in s if not unicodedata.combining(c))
+    return re.sub(r"[^a-z0-9]+", "-", s).strip("-")
 
 
 def fetch(url: str) -> str:
@@ -50,6 +77,11 @@ def parse(page: str) -> list[dict]:
             "data": get(r'Data public[^:]*:\s*([0-9.]+)'),
         })
     return posts
+
+
+def oras_din_card(text: str) -> str:
+    """'MEDIAŞ, Sibiu' -> 'medias'. Unele posturi au doar judetul ('Sibiu')."""
+    return norm(text.split(",")[0]) if text else ""
 
 
 def send_telegram(text: str) -> None:
@@ -89,32 +121,57 @@ def send_in_chunks(header: str, items: list[str]) -> None:
 
 
 def main() -> int:
-    posts = parse(fetch(URL))
-    if not posts:
-        print("Niciun post gasit pe pagina - poate s-a schimbat structura site-ului.")
+    judet = norm(os.environ.get("JUDET") or "sibiu")
+    if judet not in JUDETE:
+        print(f"Judet necunoscut: {os.environ.get('JUDET')!r}. Valori posibile:\n  " + ", ".join(JUDETE))
         return 1
+    orase_txt = [o.strip() for o in (os.environ.get("ORAS") or "").split(",") if o.strip()]
+    orase = {norm(o) for o in orase_txt}
 
-    first_run = not STATE_FILE.exists()
-    seen = [] if first_run else json.loads(STATE_FILE.read_text(encoding="utf-8"))
+    nume_loc = ", ".join(orase_txt) + f" (jud. {JUDETE[judet]})" if orase else JUDETE[judet]
+    url = BASE.format(judet)
+
+    key = judet + ("-" + "-".join(sorted(orase)) if orase else "")
+    state_file = HERE / f"posturi-vazute-{key}.json"
+    legacy = HERE / "posturi-vazute.json"   # versiunea veche, doar pentru Sibiu
+    if key == "sibiu" and legacy.exists() and not state_file.exists():
+        legacy.rename(state_file)
+
+    try:
+        posts = parse(fetch(url))
+    except urllib.error.HTTPError as e:
+        print(f"Eroare HTTP {e.code} la {url}")
+        return 1
+    if not posts:
+        print(f"Niciun post gasit pe {url} - poate s-a schimbat structura site-ului.")
+        return 1
+    print(f"{len(posts)} posturi pe pagina judetului {JUDETE[judet]}.")
+
+    if orase:
+        posts = [p for p in posts if oras_din_card(p["oras"]) in orase]
+        print(f"{len(posts)} dupa filtrul de oras: {', '.join(orase_txt)}.")
+
+    first_run = not state_file.exists()
+    seen = [] if first_run else json.loads(state_file.read_text(encoding="utf-8"))
     seen_set = set(seen)
     new = [p for p in posts if p["url"] not in seen_set]
 
     all_urls = list(dict.fromkeys([p["url"] for p in posts] + seen))[:MAX_SEEN]
-    STATE_FILE.write_text(json.dumps(all_urls, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    state_file.write_text(json.dumps(all_urls, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
 
     if first_run:
-        send_telegram(f"✅ Monitorizarea posturilor din Sibiu a pornit.\n"
+        send_telegram(f"✅ Monitorizarea posturilor din {html.escape(nume_loc)} a pornit.\n"
                       f"Am salvat {len(posts)} posturi existente; de acum primești mesaj doar pentru cele noi.")
-        print(f"Prima rulare: {len(posts)} posturi salvate.")
+        print(f"Prima rulare: {len(posts)} posturi salvate in {state_file.name}.")
         return 0
 
     if new:
-        header = (f"🆕 <b>{len(new)} {'post nou' if len(new) == 1 else 'posturi noi'} în Sibiu</b>"
-                  f' (<a href="{URL}">vezi toate</a>)')
+        header = (f"🆕 <b>{len(new)} {'post nou' if len(new) == 1 else 'posturi noi'}"
+                  f" în {html.escape(nume_loc)}</b> (<a href=\"{url}\">vezi toate</a>)")
         send_in_chunks(header, [format_post(p) for p in new])
         print(f"{len(new)} posturi noi trimise.")
     else:
-        print(f"Nimic nou ({len(posts)} posturi pe pagina).")
+        print("Nimic nou.")
     return 0
 
 
